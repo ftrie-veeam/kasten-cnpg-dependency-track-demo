@@ -1,0 +1,41 @@
+# RWX functional test: one PVC, two pods on two different nodes write and read.
+# Rendered by scripts/01-rwx-test.sh (envsubst), deleted again afterwards.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rwx-test
+  namespace: ${NAMESPACE}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ${STORAGE_CLASS}
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rwx-test-1
+  namespace: ${NAMESPACE}
+spec:
+  nodeName: ${RWX_NODE_1}
+  containers:
+    - name: c
+      image: busybox:1.37
+      command: ["sh", "-c", "echo from-node1 > /data/node1.txt; sleep 3600"]
+      volumeMounts: [{name: d, mountPath: /data}]
+  volumes: [{name: d, persistentVolumeClaim: {claimName: rwx-test}}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rwx-test-2
+  namespace: ${NAMESPACE}
+spec:
+  nodeName: ${RWX_NODE_2}
+  containers:
+    - name: c
+      image: busybox:1.37
+      command: ["sh", "-c", "echo from-node2 > /data/node2.txt; sleep 3600"]
+      volumeMounts: [{name: d, mountPath: /data}]
+  volumes: [{name: d, persistentVolumeClaim: {claimName: rwx-test}}]

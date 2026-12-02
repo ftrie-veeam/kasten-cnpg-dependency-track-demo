@@ -1,0 +1,37 @@
+# Kasten policy: local snapshot + export. Rendered by scripts/10-install.sh (envsubst).
+# - excludeResources with cnpg.io/instanceRole=primary: only the replica PVC (quiesced by the blueprint)
+#   and the DT file storage get snapshotted.
+# - @onDemand: Kasten does not allow retention with @onDemand ("Retention values not allowed for onDemand
+#   frequency"). Local restore points therefore pile up -> scripts/cleanup-local-restorepoints.sh.
+apiVersion: config.kio.kasten.io/v1alpha1
+kind: Policy
+metadata:
+  name: ${POLICY_NAME}
+  namespace: ${KASTEN_NAMESPACE}
+spec:
+  comment: "Dependency-Track demo: CNPG replica PVC (quiesced) + file storage, primary excluded; export to ${EXPORT_PROFILE}"
+  frequency: "@onDemand"
+  actions:
+    - action: backup
+      backupParameters:
+        profile:
+          name: ${EXPORT_PROFILE}
+          namespace: ${KASTEN_NAMESPACE}
+        filters:
+          excludeResources:
+            - matchLabels:
+                cnpg.io/instanceRole: primary
+    - action: export
+      exportParameters:
+        frequency: "@onDemand"
+        profile:
+          name: ${EXPORT_PROFILE}
+          namespace: ${KASTEN_NAMESPACE}
+        exportData:
+          enabled: true
+  selector:
+    matchExpressions:
+      - key: k10.kasten.io/appNamespace
+        operator: In
+        values:
+          - ${NAMESPACE}

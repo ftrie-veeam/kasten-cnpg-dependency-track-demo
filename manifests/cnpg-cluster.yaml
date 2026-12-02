@@ -1,0 +1,28 @@
+# CNPG cluster for Dependency-Track: primary + 1 replica.
+# Rendered by scripts/10-install.sh (envsubst).
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: ${DB_CLUSTER}
+  namespace: ${NAMESPACE}
+spec:
+  instances: 2
+  # Short smart shutdown: otherwise the blueprint's restorePrehook waits up to 180 s (CNPG default)
+  # for DT to close its DB connections before the primary stops.
+  smartShutdownTimeout: 15
+  imageName: ${PG_IMAGE}
+  storage:
+    size: ${DB_STORAGE_SIZE}
+    storageClass: ${STORAGE_CLASS}
+  bootstrap:
+    initdb:
+      database: ${DB_NAME}
+      owner: ${DB_USER}
+      secret:
+        name: ${DB_CLUSTER}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi

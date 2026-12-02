@@ -1,0 +1,58 @@
+# Helm values for dependency-track/dependency-track (chart 2.0.0, app 5.0.4).
+# Rendered by scripts/10-install.sh (envsubst).
+database:
+  jdbcUrl: jdbc:postgresql://${DB_CLUSTER}-rw:5432/${DB_NAME}
+  existingSecret:
+    name: ${DB_CLUSTER}
+
+# Local file storage on a PVC instead of S3, so that Kasten backs up the file storage too.
+# Web and worker both mount the PVC -> ReadWriteMany required.
+fileStorage:
+  provider: local
+  local:
+    size: ${DT_STORAGE_SIZE}
+    storageClassName: ${STORAGE_CLASS}
+    accessModes:
+      - ReadWriteMany
+
+secretManagement:
+  provider: database
+  database:
+    kek:
+      mode: config
+      existingSecret:
+        name: dependency-track-secret-management
+
+apiServer:
+  topology: split
+  # The JVM uses -XX:MaxRAMPercentage=80, so the limit determines the heap.
+  # Measured peaks in the lab: web ~345 Mi, worker ~400 Mi (incl. NVD + OSV mirror).
+  web:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+  worker:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1536Mi
+
+frontend:
+  # Empty: the ingress routes /api to the api-server and / to the frontend on the same host.
+  apiBaseUrl: ""
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+ingress:
+  enabled: true
+  hostname: ${DT_HOSTNAME}
+  ingressClassName: ${INGRESS_CLASS}

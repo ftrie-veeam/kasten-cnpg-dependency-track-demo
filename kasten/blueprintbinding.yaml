@@ -1,0 +1,29 @@
+# Source: https://github.com/kastenhq/blueprint-ai/blob/d51922919653ea869f0dc51ee9a54458ac9cb391/cnpg-example/blueprintbinding.yaml
+# Copyright Kasten by Veeam, licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+# Unchanged. Note: the binding applies cluster-wide to EVERY clusters.postgresql.cnpg.io without its own
+# blueprint annotation.
+apiVersion: config.kio.kasten.io/v1alpha1
+kind: BlueprintBinding
+metadata:
+  name: cnpg-blueprint-binding
+  namespace: kasten-io
+spec:
+  blueprintRef:
+    name: cnpg-blueprint
+    namespace: kasten-io
+  resources:
+    matchAll:
+      - type:
+          operator: In
+          values:
+            - group: postgresql.cnpg.io
+              resource: clusters
+      - annotations:
+          key: kanister.kasten.io/blueprint
+          operator: DoesNotExist
+      - labels:
+          key: cnpg-backup-pattern
+          operator: NotIn
+          values:
+            - barman-minio         # cnpg-barman (in-tree barman-cloud, deprecated)
+            - barman-cloud-plugin  # cnpg-barman-cloud (Barman Cloud Plugin)

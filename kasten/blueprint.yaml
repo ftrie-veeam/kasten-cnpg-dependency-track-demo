@@ -1,0 +1,141 @@
+# Source: https://github.com/kastenhq/blueprint-ai/blob/d51922919653ea869f0dc51ee9a54458ac9cb391/cnpg-example/blueprint.yaml
+# Copyright Kasten by Veeam, licensed under the Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+# Only change: the image tag is a placeholder ${KASTEN_TOOLS_TAG} that scripts/10-install.sh replaces
+# with the tag that matches the installed Kasten version.
+apiVersion: cr.kanister.io/v1alpha1
+kind: Blueprint
+metadata:
+  name: cnpg-blueprint
+  namespace: kasten-io
+actions:
+  backupPrehook:
+    phases:
+      - func: KubeTask
+        name: pauseWalReplay
+        args:
+          namespace: kasten-io
+          image: ghcr.io/kastenhq/blueprint-ai/kasten-tools:${KASTEN_TOOLS_TAG}
+          command:
+            - bash
+            - -o
+            - errexit
+            - -o
+            - pipefail
+            - -c
+            - |
+              NAMESPACE="{{ .Object.metadata.namespace }}"
+              CLUSTER="{{ .Object.metadata.name }}"
+
+              REPLICA=$(kubectl get pods -n "$NAMESPACE" \
+                -l "cnpg.io/cluster=${CLUSTER},cnpg.io/instanceRole=replica" \
+                -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
+
+              if [ -z "$REPLICA" ]; then
+                echo "No replica found — single-instance cluster, skipping WAL pause"
+                exit 0
+              fi
+
+              echo "Pausing WAL replay on replica $REPLICA"
+              kubectl exec -n "$NAMESPACE" "$REPLICA" -- \
+                psql -U postgres -c "SELECT pg_wal_replay_pause();"
+
+              PAUSED=$(kubectl exec -n "$NAMESPACE" "$REPLICA" -- \
+                psql -U postgres -At -c "SELECT pg_is_wal_replay_paused();")
+              echo "WAL replay paused: $PAUSED"
+
+  backupPosthook:
+    phases:
+      - func: KubeTask
+        name: resumeWalReplay
+        args:
+          namespace: kasten-io
+          image: ghcr.io/kastenhq/blueprint-ai/kasten-tools:${KASTEN_TOOLS_TAG}
+          command:
+            - bash
+            - -o
+            - errexit
+            - -o
+            - pipefail
+            - -c
+            - |
+              NAMESPACE="{{ .Object.metadata.namespace }}"
+              CLUSTER="{{ .Object.metadata.name }}"
+
+              REPLICA=$(kubectl get pods -n "$NAMESPACE" \
+                -l "cnpg.io/cluster=${CLUSTER},cnpg.io/instanceRole=replica" \
+                -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
+
+              if [ -z "$REPLICA" ]; then
+                echo "No replica found — nothing to resume"
+                exit 0
+              fi
+
+              echo "Resuming WAL replay on replica $REPLICA"
+              kubectl exec -n "$NAMESPACE" "$REPLICA" -- \
+                psql -U postgres -c "SELECT pg_wal_replay_resume();"
+
+              PAUSED=$(kubectl exec -n "$NAMESPACE" "$REPLICA" -- \
+                psql -U postgres -At -c "SELECT pg_is_wal_replay_paused();")
+              echo "WAL replay paused after resume: $PAUSED"
+
+  restorePrehook:
+    # Kasten 9.0.10+. Called only for an in-place restore, when the bound Cluster CR exists in
+    # the target namespace. Deletes the CR and waits until the operator has removed its pods and
+    # PVCs, so Kasten restores into an empty namespace. Idempotent: a retry finds nothing to delete.
+    phases:
+      - func: KubeTask
+        name: deleteClusterAndWait
+        args:
+          namespace: kasten-io
+          image: ghcr.io/kastenhq/blueprint-ai/kasten-tools:${KASTEN_TOOLS_TAG}
+          command:
+            - bash
+            - -o
+            - errexit
+            - -o
+            - pipefail
+            - -c
+            - |
+              NAMESPACE="{{ .Object.metadata.namespace }}"
+              CLUSTER="{{ .Object.metadata.name }}"
+              SELECTOR="cnpg.io/cluster=${CLUSTER}"
+              TIMEOUT=600   # seconds; well under the 20 min hook timeout
+
+              echo "Deleting CNPG Cluster ${NAMESPACE}/${CLUSTER} before the restore"
+              kubectl delete clusters.postgresql.cnpg.io "$CLUSTER" -n "$NAMESPACE" \
+                --ignore-not-found --wait=false
+
+              # The operator owns the pods and the PVCs; deleting the Cluster removes them.
+              START=$(date +%s)
+              while true; do
+                CR=$(kubectl get clusters.postgresql.cnpg.io "$CLUSTER" -n "$NAMESPACE" \
+                  --ignore-not-found -o name)
+                PODS=$(kubectl get pods -n "$NAMESPACE" -l "$SELECTOR" -o name)
+                PVCS=$(kubectl get pvc -n "$NAMESPACE" -l "$SELECTOR" -o name)
+                if [ -z "$CR" ] && [ -z "$PODS" ] && [ -z "$PVCS" ]; then
+                  echo "Cluster ${CLUSTER}: CR, pods and PVCs are gone after $(( $(date +%s) - START ))s"
+                  exit 0
+                fi
+                if [ $(( $(date +%s) - START )) -ge "$TIMEOUT" ]; then
+                  echo "Timeout after ${TIMEOUT}s: still present:" $CR $PODS $PVCS >&2
+                  exit 1
+                fi
+                echo "Waiting: remaining" $CR $PODS $PVCS
+                sleep 5
+              done
+
+  restorePosthook:
+    phases:
+      - func: WaitV2
+        name: waitForClusterReady
+        args:
+          timeout: 600s
+          conditions:
+            anyOf:
+              - condition: '{{ range .status.conditions }}{{ if and (eq .type "Ready") (eq .status "True") }}true{{ end }}{{ end }}'
+                objectReference:
+                  apiVersion: v1
+                  group: postgresql.cnpg.io
+                  name: "{{ .Object.metadata.name }}"
+                  namespace: "{{ .Object.metadata.namespace }}"
+                  resource: clusters
