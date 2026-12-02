@@ -1,0 +1,10 @@
+# Local configuration (context, hostnames, possibly passwords)
+config.env
+
+# Generated secrets: DT admin password, DB password
+.secrets/
+
+# Generated SBOMs (several MB, re-created by scripts/20-demo-data.sh)
+sboms/
+
+.DS_Store
