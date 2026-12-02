@@ -70,6 +70,8 @@ bash scripts/backup.sh                # first backup = baseline for resets
 
 Then: DT at `http://<DT_HOSTNAME>`, user `admin`, password in `.secrets/dt-admin-password`.
 
+![Dependency-Track project list after 20-demo-data.sh: nginx, postgres and python with 720 vulnerabilities in total](docs/images/dependency-track-projects.jpg)
+
 ## Demo flow in the Kasten UI
 
 Have three things open: the Kasten dashboard, DT in a second tab, and a terminal with
@@ -91,6 +93,9 @@ Have three things open: the Kasten dashboard, DT in a second tab, and a terminal
    - Leave everything else (hooks before/after, alternate profile, overwrite, data-only, transforms) off,
      keep all artifacts selected. The blueprint runs automatically via the BlueprintBinding.
    - *Restore* → check the date/time in the confirmation dialog → *Restore*.
+
+   ![Kasten restore dialog: in-place into dt-demo, "Don't wait for workloads to be ready" checked, restore point list shows only exports](docs/images/kasten-restore-dialog.jpg)
+
 5. **Result:** the former replica becomes primary, a new replica is joined, and the project is back in DT.
    Measured: about **5:40 min until DT is reachable again**, about **7:20 min until the RestoreAction is `Complete`**.
 
