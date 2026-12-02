@@ -40,10 +40,8 @@ VSC=$(k get volumesnapshotclass -o json | jq -r --arg d "$PROV" \
   '.items[] | select(.driver==$d and .metadata.annotations["k10.kasten.io/is-snapshot-class"]=="true") | .metadata.name' | head -1)
 if [[ -n "$VSC" ]]; then
   ok "VolumeSnapshotClass $VSC (Kasten-annotated)"
-  if [[ "$PROV" == driver.longhorn.io && "$(k get volumesnapshotclass "$VSC" -o jsonpath='{.parameters.type}')" == snap ]]; then
-    warn "Longhorn VSC type=snap: the snapshot lives INSIDE the volume and disappears with it."
-    warn "  The in-place restore deletes the PVCs -> ALWAYS restore from the EXPORTED restore point."
-  fi
+  warn "ALWAYS restore from the EXPORTED restore point: the in-place restore deletes the PVCs,"
+  warn "  and deleting a volume also deletes all of its snapshots (local restore point worthless)."
 else
   fail "no VolumeSnapshotClass with k10.kasten.io/is-snapshot-class=true for $PROV"
 fi

@@ -108,10 +108,10 @@ and policy filter work with the label `cnpg.io/instanceRole`, not with names.
 
 ## What can go wrong (gotchas)
 
-1. **Never restore from the local snapshot (Longhorn `type: snap`).** The snapshot lives *inside* the
-   Longhorn volume. The restorePrehook and the in-place restore delete the PVCs, and with them the
-   snapshots. The restore then hangs at 9 %. Always use the export. `00-preflight.sh` warns about this. With a
-   CSI driver whose snapshots are independent of the volume (e.g. EBS, Ceph RBD) this does not apply.
+1. **ALWAYS restore from the export, never from a local snapshot.** The restorePrehook deletes the CNPG
+   PVCs, and the in-place restore replaces the remaining PVCs. Deleting a volume also deletes all of its
+   snapshots, so the local restore point is worthless at that moment. A restore from it hangs (observed at 9 %).
+   Only the exported restore point is independent of the volumes. `00-preflight.sh` reminds you of this.
 2. **"Don't wait for workloads to be ready"** must be checked in the UI (see above).
 3. **Retention:** Kasten does not allow retention with `@onDemand` ("Retention values not allowed for onDemand
    frequency", policy becomes `Failed`). Local RPs and exports pile up → cleanup script, delete old

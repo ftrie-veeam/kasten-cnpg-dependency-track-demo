@@ -2,9 +2,9 @@
 # In-place restore of the demo namespace from the newest EXPORTED restore point, with timing.
 # Usage: scripts/restore.sh [restorepoint-name]
 #
-# Deliberately not from the local restore point: with Longhorn (VolumeSnapshotClass type=snap) the
-# snapshot lives inside the volume. The blueprint's restorePrehook and the in-place restore delete the
-# PVCs, and with them the local snapshots, so a restore from the local RP hangs.
+# ALWAYS from the export, never from the local restore point: the blueprint's restorePrehook and the
+# in-place restore delete the PVCs, and deleting a volume also deletes all of its snapshots. A restore
+# from the local RP therefore hangs. Only the export is independent of the volumes.
 source "$(dirname "$0")/lib.sh"
 
 RP=${1:-$(newest_restorepoint export)}

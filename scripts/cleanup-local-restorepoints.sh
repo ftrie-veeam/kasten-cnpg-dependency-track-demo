@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Deletes the LOCAL restore points of the demo namespace (RestorePointContents without an export label).
 # Exports stay. Background: the policy runs @onDemand, where Kasten allows no retention, and local
-# Longhorn snapshots are worthless after an in-place restore anyway.
+# snapshots are worthless after an in-place restore anyway (deleted together with the volumes).
 # Usage: scripts/cleanup-local-restorepoints.sh [--yes]
 source "$(dirname "$0")/lib.sh"
 
