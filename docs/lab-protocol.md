@@ -323,10 +323,9 @@ Die RestoreAction setzt `skipWaitForWorkloadReady: true` und gibt kein `profile`
 der RestorePointContent). Den Cluster-CR löscht der `restorePrehook` des Blueprints (Kasten ≥ 9.0.10), ein
 manuelles Löschen ist nicht nötig.
 
-> ⚠️ **Nicht aus dem lokalen Restore Point wiederherstellen.** `longhorn-snapshot-vsc` hat
-> `parameters.type: snap`: Der Snapshot liegt *im* Longhorn-Volume (`snap://pvc-…/snapshot-…`). Der
-> restorePrehook löscht die CNPG-PVCs, der In-Place-Restore ersetzt außerdem die File-Storage-PVC. Mit
-> Reclaim-Policy `Delete` verschwinden die Longhorn-Volumes und mit ihnen die Snapshots. Der erste Testlauf
+> ⚠️ **IMMER aus dem Export wiederherstellen, nie aus dem lokalen Restore Point.** Der restorePrehook löscht
+> die CNPG-PVCs, der In-Place-Restore ersetzt außerdem die File-Storage-PVC. Mit einem Volume werden immer
+> auch alle seine Snapshots gelöscht, der lokale Restore Point ist damit wertlos. Der erste Testlauf
 > (`restore-dt-demo-tdldm`, lokaler RP `scheduled-gc8r2`) blieb deshalb bei 9 % hängen und wurde per
 > `CancelAction` abgebrochen. Die lokalen Restore Points `scheduled-6mwsr` und `scheduled-gc8r2` sind seitdem
 > **unbrauchbar**.
@@ -372,7 +371,8 @@ starteten 3× neu (Exit 255, kein OOM), weil die DB beim Start noch fehlte. Das 
 
 ## Was in einer Live-Demo haken kann
 
-1. **Lokaler Restore Point mit Longhorn `type: snap`**, siehe oben. Immer aus dem Export wiederherstellen.
+1. **Lokaler Restore Point:** Mit dem Löschen der Volumes sind auch ihre Snapshots weg, siehe oben. Immer aus dem
+   Export wiederherstellen.
 2. **Smart Shutdown verlängert den restorePrehook um ~3 min.** Hat der Cluster beim Restore noch einen CR,
    löscht ihn der Hook. CNPG fährt den Primary per *smart shutdown* herunter und wartet, bis DT seine
    Verbindungen schließt, maximal `smartShutdownTimeout` (Default 180 s). Gemessen: 16:23:16 → 16:26:29 UTC.
@@ -466,5 +466,3 @@ kubectl delete restorepointcontents.apps.kio.kasten.io \
 
 - Neueste Baseline ist der Export `scheduled-66gp6fmpvw` (18:29, Generalprobe). `scheduled-mnlmxw5jfc`
   (17:41) ist inhaltlich gleich und kann ebenfalls als Reset-Punkt dienen.
-- Offen: Für schnelle *lokale* Restores bräuchte es eine VolumeSnapshotClass mit Longhorn `type: bak`
-  (Longhorn-Backup-Target) statt `snap`.
